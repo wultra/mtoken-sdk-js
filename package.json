@@ -35,14 +35,14 @@
     "runCordovaAndroid": "yarn workspace com.wultra.mtokentest android"
   },
   "resolutions": {
-    "@types/react": "^19.2.0",
+    "@types/react": "^19.3.3",
     "react": "19.3.1",
     "react-native": "0.88.1"
   },
   "devDependencies": {
     "@rollup/plugin-commonjs": "^29.1.0",
     "@rollup/plugin-node-resolve": "^16.0.1",
-    "@types/react": "^19.2.0",
+    "@types/react": "^19.3.3",
     "buffer": "^6.0.3",
     "cordova-powerauth-mobile-sdk": "^5.0.0",
     "cordova-powerauth-networking": "^2.0.0",
