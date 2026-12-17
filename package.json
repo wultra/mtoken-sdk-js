@@ -41,7 +41,7 @@
   },
   "devDependencies": {
     "@rollup/plugin-commonjs": "^29.1.1",
-    "@rollup/plugin-node-resolve": "^16.0.1",
+    "@rollup/plugin-node-resolve": "^16.1.0",
     "@types/react": "^19.3.3",
     "buffer": "^6.0.3",
     "cordova-powerauth-mobile-sdk": "^5.0.0",
