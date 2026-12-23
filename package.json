@@ -37,7 +37,7 @@
   "resolutions": {
     "@types/react": "^19.3.3",
     "react": "19.3.1",
-    "react-native": "0.88.1"
+    "react-native": "0.89.1"
   },
   "devDependencies": {
     "@rollup/plugin-commonjs": "^29.1.1",
@@ -47,7 +47,7 @@
     "cordova-powerauth-mobile-sdk": "^5.0.0",
     "cordova-powerauth-networking": "^2.0.0",
     "react": "19.3.1",
-    "react-native": "0.88.1",
+    "react-native": "0.89.1",
     "react-native-powerauth-mobile-sdk": "^5.0.0",
     "react-native-powerauth-networking": "^2.0.0",
     "rollup": "^4.71.0",
