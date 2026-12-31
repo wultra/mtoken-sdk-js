@@ -28,8 +28,6 @@ This guide provides instructions for migration from **Mobile Token JS SDK** vers
 
 Service constructors remain synchronous. Unless you pass an explicit URL to a service, each request resolves its URL from the asynchronous PowerAuth configuration. A request rejects if that configuration is missing.
 
-If you are upgrading from `3.0.0-beta-1`, also upgrade PowerAuth Networking JS from `2.0.0-beta-1` to `2.0.0-beta-2`. Both prereleases report version `2.0.0`, so an already installed beta-1 package or plugin satisfies the dependency and is not replaced automatically. On React Native, install the `2.0.0-beta-2` release of `react-native-powerauth-networking`. On Cordova, remove the `cordova-mtoken-sdk` plugin, which also removes `cordova-powerauth-networking` if it was installed as its dependency (if you added `cordova-powerauth-networking` directly, remove it as well), then add `cordova-mtoken-sdk` again. It installs PowerAuth Networking `2.0.0-beta-2` as its dependency.
-
 PowerAuth Networking handles authentication headers and encryption. If you use a request interceptor, preserve the supplied headers and body. An encrypted request body is a `Uint8Array`; do not JSON-encode it. PowerAuth and the backend select the authentication algorithm.
 
 ## Offline Authorization and QR Signatures
