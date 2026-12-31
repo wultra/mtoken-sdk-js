@@ -89,7 +89,7 @@ function prepareAndroid() {
   return {
     launch: () => outputAsync('adb', [...adb, 'shell', 'am', 'start', '-S', '-W', '-n', `${appId}/.MainActivity`]),
     isRunning: async () => androidRunning(await outputAsync('adb', [...adb, 'shell', 'pidof', appId])),
-    readLog: () => outputAsync('adb', [...adb, 'logcat', '-d', '-t', '2000', '-s', 'ReactNativeJS', 'chromium', 'AndroidRuntime', 'DEBUG']),
+    readLog: () => outputAsync('adb', [...adb, 'logcat', '-d', '-s', 'ReactNativeJS', 'AndroidRuntime', 'DEBUG']),
   }
 }
 
@@ -120,7 +120,7 @@ function prepareIos() {
   return {
     launch: () => outputAsync('xcrun', ['simctl', 'launch', '--terminate-running-process', udid, appId]),
     isRunning: async () => iosRunning(await outputAsync('xcrun', ['simctl', 'spawn', udid, 'launchctl', 'list']), appId),
-    // Reads the crash reports instead of the system log, which has the address of the PAC server. CI artifacts are public.
+    // Not the system log, because it has the address of the PAC server and CI artifacts are public.
     readLog: async () => {
       await sleep(10000) // macOS writes the report a few seconds after the crash.
       const reports = path.join(os.homedir(), 'Library/Logs/DiagnosticReports')
@@ -153,13 +153,15 @@ const { runCollector } = await import('../../packages/mobile-test-runner/dist/in
 const collected = runCollector({ host: '127.0.0.1', port: 8137, outDir, expectedRuns: 1, timeoutMs: 10 * 60 * 1000 })
 await launch()
 const result = await Promise.race([collected, waitForExit(isRunning)])
-if (!result?.success) {
-  fs.mkdirSync(outDir, { recursive: true })
-  fs.writeFileSync(path.join(outDir, 'device.log'), await readLog())
+// Any test app on this computer can reach the collector, also the ones of our other SDKs.
+const client = `mtoken-${runtime === 'rn' ? 'react-native' : 'cordova'}-${platform}`
+if (!result) {
+  console.error('The test app stopped before it finished the tests.')
+} else if (result.runs.some(run => run.displayName !== client)) {
+  console.error(`Got the results of another test app instead of ${client}.`)
+} else {
+  printProblems()
+  if (result.success) process.exit(0)
 }
-if (!result) fail('The test app stopped before it finished the tests.')
-printProblems()
-// Any test app on this computer can reach the collector, so check that the results are from the right one.
-const client = `${runtime === 'rn' ? 'react-native' : 'cordova'}-${platform}`
-if (result.runs.some(run => run.displayName !== client)) fail(`Got the results of another test app instead of ${client}.`)
-process.exit(result.success ? 0 : 1)
+fs.writeFileSync(path.join(outDir, 'device.log'), await readLog())
+process.exit(1)

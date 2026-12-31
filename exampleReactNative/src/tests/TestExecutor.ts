@@ -67,7 +67,7 @@ export class TestExecutor {
         const reporter = new HttpTestReporter({
             collectorUrl: COLLECTOR_URL,
             runName: 'Mobile Token',
-            client: { platformOS: this.platformOS, runtime: this.runtime },
+            client: { appName: `mtoken-${this.runtime}`, platformOS: this.platformOS, runtime: this.runtime },
         })
         try {
             await Promise.race([

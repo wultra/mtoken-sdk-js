@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { StyleSheet, View, Alert, Button, Platform, Text } from 'react-native'
 import { TestExecutor } from './tests/TestExecutor'
 import { WMTLogger, WMTLoggerVerbosity } from 'react-native-mtoken-sdk'
+import { WPNLoggerConfig, WPNLoggerVerbosity } from 'react-native-powerauth-networking'
 
 export default function App() {
 
@@ -24,6 +25,7 @@ export default function App() {
 
   const runTests = async () => {
     WMTLogger.verbosity = WMTLoggerVerbosity.NONE
+    WPNLoggerConfig.verbosity = WPNLoggerVerbosity.NONE
     testExecutor.stopAllTests()
     setIsRunning(true)
     const result = await testExecutor.runAllTests()

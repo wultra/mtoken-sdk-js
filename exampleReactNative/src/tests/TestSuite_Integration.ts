@@ -488,8 +488,8 @@ export class TestSuite_Integration extends TestSuite {
         await mtoken.oidc.getConfig("xxx")
 
         const expectedPaths = ["/api/auth/token/app/operation/list", "/api/inbox/count", "/api/push/device/register/token", "/api/config/oidc"]
-        this.assertEquals(urls.length, expectedPaths.length, `each service request should be intercepted once, intercepted: ${urls.join(", ")}`)
-        expectedPaths.forEach((path, index) => this.assertTrue(urls[index].endsWith(path), `request ${urls[index]} should end with ${path}`))
+        this.assertEquals(urls.length, expectedPaths.length, "each service request should be intercepted once")
+        expectedPaths.forEach((path, index) => this.assertTrue(urls[index].endsWith(path), `request ${index} should end with ${path}`))
         this.assertEquals(calls.join(","), "addHeader,record,addHeader,record,addHeader,record,addHeader,record", "both interceptors should run for each request")
 
         // Interceptors are not shared with other instances
