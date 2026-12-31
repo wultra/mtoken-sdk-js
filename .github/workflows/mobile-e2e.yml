@@ -1,0 +1,111 @@
+name: Native E2E
+on:
+  pull_request:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native:
+    # Forks and Dependabot don't get the secrets. To test a Dependabot PR, start this workflow by hand on its branch.
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
+    name: ${{ matrix.runtime }} / ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runtime: rn, platform: android, runner: ubuntu-latest}
+          - {runtime: cordova, platform: android, runner: ubuntu-latest}
+          - {runtime: rn, platform: ios, runner: xcode-27}
+          - {runtime: cordova, platform: ios, runner: xcode-27}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Create the test credentials
+        env:
+          MTOKEN_TEST_CREDENTIALS: ${{ secrets.MTOKEN_TEST_CREDENTIALS }}
+          CREDENTIALS: exampleReactNative/src/tests/utils/credentials-private.json
+        run: |
+          # jq stops on invalid JSON here. A later error would print a part of it into the public log.
+          jq . <<< "${MTOKEN_TEST_CREDENTIALS:?}" > "$CREDENTIALS"
+          # Network errors have the server address, so hide it in the log. A step below hides it in the test results.
+          for host in $(jq -r '.cloudServerUrl, .enrollmentUrl | split("/")[2] | split(":")[0]' "$CREDENTIALS"); do
+            echo "::add-mask::$host"
+            hosts="${hosts:+$hosts|}$host"
+          done
+          echo "TEST_SERVERS=$hosts" >> "$GITHUB_ENV"
+
+      - name: Setup Java
+        if: matrix.platform == 'android'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android build tools
+        if: matrix.platform == 'android'
+        env:
+          PACKAGES: ${{ matrix.runtime == 'rn' && 'platforms;android-37.0 build-tools;37.0.0 ndk;27.1.12297006' || 'platforms;android-36 build-tools;37.0.0' }}
+        run: |
+          # Retry transient download/unzip failures from the Android repository.
+          for attempt in 1 2 3; do
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" $PACKAGES && exit 0
+            echo "sdkmanager attempt $attempt failed; retrying"
+            sleep 15
+          done
+          exit 1
+      - name: Enable KVM
+        if: matrix.platform == 'android'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Setup Ruby
+        if: matrix.platform == 'ios' && matrix.runtime == 'rn'
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+          bundler-cache: true
+          working-directory: exampleReactNative
+      - name: Cache downloaded pods
+        # Cloning PowerAuth2 takes about 10 minutes on the runner.
+        if: matrix.platform == 'ios' && matrix.runtime == 'rn'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods/Pods/*
+            !~/Library/Caches/CocoaPods/Pods/External
+          key: pods-${{ hashFiles('exampleReactNative/ios/Podfile.lock') }}
+          restore-keys: pods-
+      - name: Run all suites on Android
+        if: matrix.platform == 'android'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: yarn e2e ${{ matrix.runtime }} android
+      - name: Run all suites on iOS
+        if: matrix.platform == 'ios'
+        run: yarn e2e ${{ matrix.runtime }} ios
+      - name: Hide the server addresses in the test results
+        if: always() && env.TEST_SERVERS != ''
+        run: "[ ! -d artifacts/e2e ] || find artifacts/e2e -type f -exec perl -pi -e 's/$ENV{TEST_SERVERS}/***/g' {} +"
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-e2e-${{ matrix.runtime }}-${{ matrix.platform }}
+          path: artifacts/e2e/${{ matrix.runtime }}-${{ matrix.platform }}/
+          if-no-files-found: warn

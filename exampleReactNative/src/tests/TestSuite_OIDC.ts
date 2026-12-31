@@ -27,7 +27,7 @@ export class TestSuite_OIDC extends TestSuite {
     private oidc!: WMTOIDC
     private oidcProps?: OIDCProps
 
-    protected async beforeAll(): Promise<void> {
+    async beforeAll(): Promise<void> {
         console.log("")
         console.log("beforeAll(OIDC): loading test credentials...")
         await this.utils.loadCredentials()
@@ -38,11 +38,11 @@ export class TestSuite_OIDC extends TestSuite {
         console.log("beforeAll(OIDC): SDK configured.")
     }
 
-    protected async afterAll(): Promise<void> {
+    async afterAll(): Promise<void> {
         if (this.pa) {
             console.log("")
             console.log("afterAll(OIDC): cleaning up PA instance...")
-            this.pa.removeActivationLocal()
+            await this.pa.removeActivationLocal()
             console.log("afterAll(OIDC): done.")
         }
     }

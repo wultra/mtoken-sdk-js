@@ -58,6 +58,8 @@ yarn verify:packages   # verify existing tarballs again
 
 See the [React Native example](exampleReactNative/README.md) and [Cordova example](exampleCordova/README.md) for device test commands.
 
+To run all device tests with one command, see [E2E tests](E2E-Tests.md).
+
 ## License
 
 All sources are licensed using the Apache 2.0 license. You can use them with no restrictions. If you are using this library, please let us know. We will be happy to share and promote your project.

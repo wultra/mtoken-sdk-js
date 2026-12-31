@@ -28,7 +28,7 @@ export class TestSuite_Integration extends TestSuite {
     private mtoken!: WultraMobileToken
     private utils = new IntegrationUtils()
 
-    protected async beforeAll(): Promise<void> {
+    async beforeAll(): Promise<void> {
         console.log("")
         console.log("beforeAll: loading test credentials...")
         await this.utils.loadCredentials()
@@ -39,12 +39,12 @@ export class TestSuite_Integration extends TestSuite {
         console.log("beforeAll: activation prepared!")
     }
 
-    protected async afterAll(): Promise<void> {
+    async afterAll(): Promise<void> {
         if (this.powerAuth) {
             console.log("")
             console.log("afterAll: removing activation...")
-            this.utils.removeRegistration(await this.powerAuth.getActivationIdentifier())
-            this.powerAuth.removeActivationLocal()
+            await this.utils.removeRegistration(await this.powerAuth.getActivationIdentifier())
+            await this.powerAuth.removeActivationLocal()
             console.log("afterAll: activation removed!")
         }
     }

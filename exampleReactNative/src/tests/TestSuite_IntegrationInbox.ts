@@ -26,14 +26,14 @@ export class TestSuite_IntegrationInbox extends TestSuite {
     private mtoken!: WultraMobileToken
     private utils = new IntegrationUtils()
 
-    protected async beforeAll(): Promise<void> {
+    async beforeAll(): Promise<void> {
         console.log("")
         console.log("beforeAll: loading test credentials...")
         await this.utils.loadCredentials()
         console.log("beforeAll: test credentials loaded!")
     }
 
-    protected async beforeEach(testname: string): Promise<void> {
+    async beforeEach(): Promise<void> {
         console.log("")
         console.log("beforeEach: preparing activation...")
         const result = await this.utils.prepareActivation(this.pin)
@@ -42,12 +42,12 @@ export class TestSuite_IntegrationInbox extends TestSuite {
         console.log("beforeEach: activation prepared!")
     }
 
-    protected async afterEach(testname: string, success: boolean): Promise<void> {
+    async afterEach(): Promise<void> {
         if (this.powerAuth) {
             console.log("")
             console.log("afterEach: removing activation...")
             await this.utils.removeRegistration(await this.powerAuth.getActivationIdentifier())
-            this.powerAuth.removeActivationLocal()
+            await this.powerAuth.removeActivationLocal()
             console.log("afterEach: activation removed!")
         }
     }

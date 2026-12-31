@@ -202,19 +202,25 @@ export class IntegrationUtils {
 
     private async makeCall(payload: string | undefined, url: string, method: string = "POST"): Promise<any> {
         const creds = `${this.cloudServerLogin}:${this.cloudServerPassword}`
+        const controller = new AbortController()
+        const timer = setTimeout(() => controller.abort(), 30000)
         const request: RequestInit = {
-            body: payload,
+            body: method === 'GET' || method === 'DELETE' ? undefined : payload,
             headers: {
                 "authorization": `Basic ${Buffer.from(creds, 'utf8').toString('base64')}`,
                 "content-type": this.jsonMediaType
             },
-            method: method
+            method: method,
+            signal: controller.signal
         }
-        return await fetch(url, request)
-            .then(response => response.text())
-            .then(stringResp => {
-                return JSON.parse(stringResp)
-            })
+        try {
+            const response = await fetch(url, request)
+            if (!response.ok) throw new Error(`PAC test request failed (HTTP ${response.status})`)
+            const body = await response.text()
+            return body ? JSON.parse(body) : undefined
+        } finally {
+            clearTimeout(timer)
+        }
     }
 }
 

@@ -20,6 +20,8 @@ yarn verify:packages   # verify existing tarballs
 
 The example apps are Yarn workspaces. React Native Metro loads `packages/lib-shared/js` directly; SDK edits appear after reload without a build or tarball reinstall. Cordova plugin installation rebuilds the Mobile Token SDK and refreshes its PowerAuth and Networking dependencies. The Cordova example uses `exampleCordova/scripts/build.mjs` to bundle the shared on-device suites. Configure credentials in `exampleReactNative/src/tests/utils/credentials-private.json` and run both examples on iOS and Android as described in their READMEs.
 
+Use `yarn e2e <rn|cordova> <ios|android>` to run all device tests against PAC. It tests the packed React Native package, not the workspace source. The test framework in `packages/mobile-*` is a copy shared with `react-native-powerauth-mobile-sdk` and `iap-sdk-js`; don't add Mobile Token code to it. See `E2E-Tests.md`.
+
 The platform package manifests supply published package metadata. The build stages a copy of each manifest with paths adjusted to the packed layout. The React Native package publishes a single `lib/index.js` bundle and `lib/index.d.ts`. The Cordova globals and `plugin.xml` modules are generated from the public (non-`@internal`) exports; `scripts/verify-packages.mjs` checks the tarballs, including React Native and Cordova export parity. Keep the published entry points, declarations, Cordova globals, and dependency contracts compatible with prior releases. `yarn build` does not pack by default.
 
 ## Architecture

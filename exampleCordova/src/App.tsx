@@ -24,9 +24,6 @@ function onDeviceReady() {
     
   // Cordova is now initialized. Have fun!
 
-  // enable debug
-  PowerAuthDebug.isEnabled = true;
-
   const contentEl = document.getElementById('content');
   const buttonEl = document.getElementById('runtests');
 
@@ -36,7 +33,7 @@ function onDeviceReady() {
   async function runTests() {
     WMTLogger.verbosity = WMTLoggerVerbosity.NONE
     contentEl?.classList.add('testsrunning')
-    const testExecutor = new TestExecutor()
+    const testExecutor = new TestExecutor(cordova.platformId, 'cordova')
     const result = await testExecutor.runAllTests()
     alert(`Test result: ${result.succeededTests}/${result.totalTests - result.skippedTests} succeeded; ${result.skippedTests} skipped`)
     contentEl?.classList.remove('testsrunning')

@@ -77,6 +77,11 @@ try {
     entryPoints: [path.join(temporary, 'src/App.tsx')],
     outfile: path.join(app, 'www/js/index.js'),
     bundle: true,
+    // The workspace packages are bundled from their TypeScript sources.
+    alias: {
+      'mobile-testbed': path.join(root, 'packages/mobile-testbed/src/index.ts'),
+      'mobile-test-reporter': path.join(root, 'packages/mobile-test-reporter/src/index.ts'),
+    },
     target: 'ios13',
   })
   if (platform === 'ios') {

@@ -1,5 +1,7 @@
 # Cordova example and device tests
 
+To build the app, run all tests, and get a JUnit report, use `yarn e2e cordova android` or `yarn e2e cordova ios` in the repository root. See [E2E tests](../E2E-Tests.md).
+
 This Yarn workspace runs the same `TestExecutor` suites as the React Native example on actual Cordova iOS and Android apps. The SDK plugin is installed from `packages/lib-cordova/build`.
 
 ## Setup
