@@ -1,0 +1,21 @@
+{
+  "name": "mobile-testbed",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Test framework that runs inside the test apps, on the device.",
+  "license": "Apache-2.0",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "react-native": "src/index",
+  "source": "src",
+  "files": [
+    "README.md",
+    "src/**/*"
+  ],
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.3"
+  }
+}
