@@ -78,6 +78,7 @@ jobs:
             ~/Library/Caches/CocoaPods/Pods/*
             !~/Library/Caches/CocoaPods/Pods/External
           key: pods-${{ hashFiles('exampleReactNative/ios/Podfile.lock') }}
+          restore-keys: pods-
       - name: Run all suites on Android
         if: matrix.platform == 'android'
         uses: reactivecircus/android-emulator-runner@v2
