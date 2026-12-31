@@ -1,5 +1,5 @@
 //
-// Copyright 2026 Wultra s.r.o.
+// Copyright 2024 Wultra s.r.o.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -10,8 +10,8 @@
 // Unless required by applicable law or agreed to in writing, software
 // distributed under the License is distributed on an "AS IS" BASIS,
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-// See the License for the specific language governing permissions and
-// limitations under the License.
+// See the License for the specific language governing permissions
+// and limitations under the License.
 //
 
 import { TestLog, TestMonitorGroup, TestRunner } from 'mobile-testbed'
@@ -19,10 +19,10 @@ import { HttpTestReporter, type PlatformOS, type Runtime } from 'mobile-test-rep
 import { TestSuite_Deserialization } from './TestSuite_Deserialization'
 import { TestSuite_Integration } from './TestSuite_Integration'
 import { TestSuite_IntegrationInbox } from './TestSuite_IntegrationInbox'
-import { TestSuite_QRParser } from './TestSuite_QRParser'
 import { TestSuite_PACUtils } from './TestSuite_PACUtils'
-import { TestSuite_OIDC } from './TestSuite_OIDC'
+import { TestSuite_QRParser } from './TestSuite_QRParser'
 import { TestSuite_Logger } from './TestSuite_Logger'
+import { TestSuite_OIDC } from './TestSuite_OIDC'
 import { TestSuite_PreApprovalScreens } from './TestSuite_PreApprovalScreens'
 
 /** `yarn e2e` collects the results here. The reporter uses the address of the host on an Android emulator. */
@@ -51,9 +51,10 @@ export class TestExecutor {
             new TestSuite_IntegrationInbox('IntegrationInbox'),
             new TestSuite_OIDC('OIDC'),
         ])
-        await reporter?.completeRun(success)
+        const { total, progress, succeeded, skipped } = runner.allTestsCounter
+        // The runner reports success also when a run is cancelled.
+        await reporter?.completeRun(success && progress === total).catch(e => console.log(`Results not delivered: ${e}`))
 
-        const { total, succeeded, skipped } = runner.allTestsCounter
         return { totalTests: total, succeededTests: succeeded, skippedTests: skipped }
     }
 

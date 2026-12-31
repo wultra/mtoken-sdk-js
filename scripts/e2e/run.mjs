@@ -18,9 +18,11 @@
 // Usage: yarn e2e <rn|cordova> <ios|android>. See E2E-Tests.md.
 
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execFile, execFileSync, spawnSync } from 'node:child_process'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { androidRunning, iosRunning, waitForExit } from './process-monitor.mjs'
 
@@ -66,7 +68,7 @@ function buildApp() {
   process.env.MTOKEN_E2E_SDK_PACKAGE = path.join(sdkDir, 'package')
 }
 
-/** Installs the app on the running emulator. Returns functions that launch it and check that it still runs. */
+/** Installs the app on the running emulator. Returns how to launch it, check that it still runs, and read its log. */
 function prepareAndroid() {
   const emulators = output('adb', ['devices']).match(/^emulator-\d+(?=\tdevice$)/gm) ?? []
   const serial = process.env.ANDROID_SERIAL ?? emulators[0]
@@ -87,10 +89,11 @@ function prepareAndroid() {
   return {
     launch: () => outputAsync('adb', [...adb, 'shell', 'am', 'start', '-S', '-W', '-n', `${appId}/.MainActivity`]),
     isRunning: async () => androidRunning(await outputAsync('adb', [...adb, 'shell', 'pidof', appId])),
+    readLog: () => outputAsync('adb', [...adb, 'logcat', '-d', '-t', '2000', '-s', 'ReactNativeJS', 'chromium', 'AndroidRuntime', 'DEBUG']),
   }
 }
 
-/** Installs the app on a simulator. Returns functions that launch it and check that it still runs. */
+/** Installs the app on a simulator. Returns how to launch it, check that it still runs, and read its log. */
 function prepareIos() {
   const devices = Object.values(JSON.parse(output('xcrun', ['simctl', 'list', 'devices', 'available', '--json'])).devices).flat()
   const iPhones = devices.filter(device => device.name.includes('iPhone'))
@@ -113,9 +116,18 @@ function prepareIos() {
   if (process.env.CI) run('bash', ['scripts/e2e/disable-simulator-services.sh', udid])
   run('xcrun', ['simctl', 'bootstatus', udid, '-b'])
   run('xcrun', ['simctl', 'install', udid, bundle])
+  const installed = Date.now()
   return {
     launch: () => outputAsync('xcrun', ['simctl', 'launch', '--terminate-running-process', udid, appId]),
     isRunning: async () => iosRunning(await outputAsync('xcrun', ['simctl', 'spawn', udid, 'launchctl', 'list']), appId),
+    // Reads the crash reports instead of the system log, which has the address of the PAC server. CI artifacts are public.
+    readLog: async () => {
+      await sleep(10000) // macOS writes the report a few seconds after the crash.
+      const reports = path.join(os.homedir(), 'Library/Logs/DiagnosticReports')
+      const files = fs.readdirSync(reports).map(name => path.join(reports, name))
+        .filter(file => path.basename(file).startsWith(`${product}-`) && fs.statSync(file).mtimeMs > installed)
+      return files.map(file => fs.readFileSync(file, 'utf8')).join('\n') || 'No crash report.'
+    },
   }
 }
 
@@ -135,12 +147,19 @@ if (!fs.existsSync(path.join(root, 'exampleReactNative/src/tests/utils/credentia
 }
 fs.rmSync(outDir, { recursive: true, force: true })
 buildApp()
-const { launch, isRunning } = platform === 'android' ? prepareAndroid() : prepareIos()
+const { launch, isRunning, readLog } = platform === 'android' ? prepareAndroid() : prepareIos()
 
 const { runCollector } = await import('../../packages/mobile-test-runner/dist/index.js')
 const collected = runCollector({ host: '127.0.0.1', port: 8137, outDir, expectedRuns: 1, timeoutMs: 10 * 60 * 1000 })
 await launch()
 const result = await Promise.race([collected, waitForExit(isRunning)])
+if (!result?.success) {
+  fs.mkdirSync(outDir, { recursive: true })
+  fs.writeFileSync(path.join(outDir, 'device.log'), await readLog())
+}
 if (!result) fail('The test app stopped before it finished the tests.')
 printProblems()
+// Any test app on this computer can reach the collector, so check that the results are from the right one.
+const client = `${runtime === 'rn' ? 'react-native' : 'cordova'}-${platform}`
+if (result.runs.some(run => run.displayName !== client)) fail(`Got the results of another test app instead of ${client}.`)
 process.exit(result.success ? 0 : 1)

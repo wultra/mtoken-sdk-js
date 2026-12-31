@@ -1,7 +1,7 @@
 {
   "extends": "@react-native/typescript-config",
   "compilerOptions": {
-    "types": ["jest", "node"],
+    "types": ["node"],
     "paths": {
       "react-native-mtoken-sdk": ["../packages/lib-shared/js/index.ts"]
     }

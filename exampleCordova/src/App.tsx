@@ -24,9 +24,6 @@ function onDeviceReady() {
     
   // Cordova is now initialized. Have fun!
 
-  // enable debug
-  PowerAuthDebug.isEnabled = false;
-
   const contentEl = document.getElementById('content');
   const buttonEl = document.getElementById('runtests');
 

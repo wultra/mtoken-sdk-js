@@ -13,7 +13,7 @@ The command builds and starts the app, collects the results, and fails when a te
 1. Run `yarn install`.
 2. Copy `exampleReactNative/src/tests/utils/credentials.json` to `credentials-private.json` in the same directory, and fill in the values. Git ignores the file. Use a test environment only: the tests create and remove registrations, operations, and inbox messages.
 3. For Android, start an emulator. Physical phones can't reach the collector. You need Java 17.
-4. For iOS, install Xcode and CocoaPods 1.16 or newer. For React Native, also run `bundle install` in `exampleReactNative`.
+4. For iOS, install Xcode. For React Native, run `bundle install` in `exampleReactNative`. For Cordova, install CocoaPods 1.16 or newer.
 
 Choose a device with `ANDROID_SERIAL` or `E2E_IOS_UDID`. Run one combination at a time, because all of them use port 8137.
 
@@ -21,7 +21,7 @@ PAC needs the operation templates `login` and `login_preApproval`. The OIDC test
 
 ## Results
 
-`artifacts/e2e/<runtime>-<platform>/` has `junit.xml`, `summary.json`, and every event in `events.jsonl`. The command also prints the failed and skipped tests.
+`artifacts/e2e/<runtime>-<platform>/` has `junit.xml`, `summary.json`, and every event in `events.jsonl`. The command also prints the failed and skipped tests. After a failure, there is also `device.log` with the log of the app (Android) or its crash report (iOS). It is the only file when the app crashed.
 
 ## CI
 

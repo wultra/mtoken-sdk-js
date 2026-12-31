@@ -7,10 +7,12 @@ This package is internal to this repository and not published.
 
 ## Usage
 
-Build the collector and the reporter that it loads:
+`yarn e2e` does all of this, see `E2E-Tests.md`. To start the collector alone, build the reporter that it loads, and the
+collector:
 
 ```sh
-yarn e2e:infra:build
+yarn workspace mobile-test-reporter build
+yarn workspace mobile-test-runner build
 ```
 
 Start the collector:

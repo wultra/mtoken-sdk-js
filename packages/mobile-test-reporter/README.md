@@ -1,12 +1,12 @@
 # `mobile-test-reporter`
 
 The reporter that sends the events of an on-device test run to the collector (`mobile-test-runner`) over HTTP. Both
-test apps use it: `testapp` (React Native) and `testapp-cordova`.
+example apps use it: `exampleReactNative` and `exampleCordova`.
 
 This package is internal to this repository and not published.
 
 The test apps bundle the TypeScript sources (`src`). The collector runs in Node and loads the compiled package
-(`dist`), so build it before the collector: `yarn e2e:infra:build`.
+(`dist`), so build it before the collector: `yarn workspace mobile-test-reporter build`.
 
 ## Usage
 

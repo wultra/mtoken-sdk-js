@@ -35,7 +35,8 @@ jobs:
       - name: Create the test credentials
         env:
           MTOKEN_TEST_CREDENTIALS: ${{ secrets.MTOKEN_TEST_CREDENTIALS }}
-        run: printf '%s' "${MTOKEN_TEST_CREDENTIALS:?}" > exampleReactNative/src/tests/utils/credentials-private.json
+        # jq stops on invalid JSON here. A later error would print a part of it into the public log.
+        run: jq . <<< "${MTOKEN_TEST_CREDENTIALS:?}" > exampleReactNative/src/tests/utils/credentials-private.json
 
       - name: Setup Java
         if: matrix.platform == 'android'
