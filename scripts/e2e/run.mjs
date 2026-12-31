@@ -106,7 +106,7 @@ function prepareIos() {
   const derivedData = path.join(root, '.build/e2e', `${runtime}-ios`)
   if (runtime === 'rn') run('bundle', ['exec', 'pod', 'install'], path.join(app, 'ios'))
   run('xcodebuild', ['-quiet', '-workspace', workspace, '-scheme', scheme, '-configuration', 'Release',
-    '-destination', `platform=iOS Simulator,id=${udid}`, '-derivedDataPath', derivedData, 'CODE_SIGNING_ALLOWED=NO', 'build'], app)
+    '-destination', `platform=iOS Simulator,id=${udid}`, '-derivedDataPath', derivedData, 'CODE_SIGNING_ALLOWED=NO', 'ONLY_ACTIVE_ARCH=YES', 'build'], app)
   const bundle = path.join(derivedData, 'Build/Products/Release-iphonesimulator', `${product}.app`)
   const appId = output('/usr/libexec/PlistBuddy', ['-c', 'Print CFBundleIdentifier', path.join(bundle, 'Info.plist')]).trim()
 

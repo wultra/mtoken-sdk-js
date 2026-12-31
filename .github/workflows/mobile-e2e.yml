@@ -28,7 +28,7 @@ jobs:
           - {runtime: rn, platform: ios, runner: xcode-27}
           - {runtime: cordova, platform: ios, runner: xcode-27}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
@@ -68,6 +68,15 @@ jobs:
           ruby-version: '3.4'
           bundler-cache: true
           working-directory: exampleReactNative
+      - name: Cache downloaded pods
+        # Cloning PowerAuth2 takes about 10 minutes on the runner.
+        if: matrix.platform == 'ios' && matrix.runtime == 'rn'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods/Pods/*
+            !~/Library/Caches/CocoaPods/Pods/External
+          key: pods-${{ hashFiles('exampleReactNative/ios/Podfile.lock') }}
       - name: Run all suites on Android
         if: matrix.platform == 'android'
         uses: reactivecircus/android-emulator-runner@v2
