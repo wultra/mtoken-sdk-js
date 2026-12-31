@@ -35,8 +35,16 @@ jobs:
       - name: Create the test credentials
         env:
           MTOKEN_TEST_CREDENTIALS: ${{ secrets.MTOKEN_TEST_CREDENTIALS }}
-        # jq stops on invalid JSON here. A later error would print a part of it into the public log.
-        run: jq . <<< "${MTOKEN_TEST_CREDENTIALS:?}" > exampleReactNative/src/tests/utils/credentials-private.json
+          CREDENTIALS: exampleReactNative/src/tests/utils/credentials-private.json
+        run: |
+          # jq stops on invalid JSON here. A later error would print a part of it into the public log.
+          jq . <<< "${MTOKEN_TEST_CREDENTIALS:?}" > "$CREDENTIALS"
+          # Network errors have the server address, so hide it in the log. A step below hides it in the test results.
+          for host in $(jq -r '.cloudServerUrl, .enrollmentUrl | split("/")[2] | split(":")[0]' "$CREDENTIALS"); do
+            echo "::add-mask::$host"
+            hosts="${hosts:+$hosts|}$host"
+          done
+          echo "TEST_SERVERS=$hosts" >> "$GITHUB_ENV"
 
       - name: Setup Java
         if: matrix.platform == 'android'
@@ -91,6 +99,9 @@ jobs:
       - name: Run all suites on iOS
         if: matrix.platform == 'ios'
         run: yarn e2e ${{ matrix.runtime }} ios
+      - name: Hide the server addresses in the test results
+        if: always() && env.TEST_SERVERS != ''
+        run: "[ ! -d artifacts/e2e ] || find artifacts/e2e -type f -exec perl -pi -e 's/$ENV{TEST_SERVERS}/***/g' {} +"
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4

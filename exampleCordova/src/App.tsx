@@ -32,7 +32,6 @@ function onDeviceReady() {
 
   async function runTests() {
     WMTLogger.verbosity = WMTLoggerVerbosity.NONE
-    WPNLoggerConfig.verbosity = WPNLoggerVerbosity.NONE
     contentEl?.classList.add('testsrunning')
     const testExecutor = new TestExecutor(cordova.platformId, 'cordova')
     const result = await testExecutor.runAllTests()
