@@ -16,29 +16,17 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { setTimeout as sleep } from 'node:timers/promises'
-import { androidRunning, iosRunning, monitorProcess } from './process-monitor.mjs'
+import { androidRunning, iosRunning, waitForExit } from './process-monitor.mjs'
 
-test('reports an exit only after consecutive misses, counting probe errors', async () => {
-  const states = [true, false, true, false, 'error', false, true]
-  let exits = 0
-  let probes = 0
-  monitorProcess({ interval: 1, misses: 3, onExit: () => exits++, probe: async () => {
-    const state = states[probes++] ?? true
+test('reports an exit only after consecutive misses, counting failed checks', async () => {
+  const states = [true, false, true, false, 'error', false]
+  let checks = 0
+  await waitForExit(async () => {
+    const state = states[checks++]
     if (state === 'error') throw new Error('adb offline')
     return state
-  } })
-  await sleep(100)
-  assert.equal(exits, 1)
-  assert.equal(probes, 6)
-})
-
-test('a stopped monitor never reports an exit', async () => {
-  let exits = 0
-  const stop = monitorProcess({ interval: 1, misses: 1, onExit: () => exits++, probe: async () => false })
-  stop()
-  await sleep(20)
-  assert.equal(exits, 0)
+  }, { interval: 1, misses: 3 })
+  assert.equal(checks, states.length)
 })
 
 test('Android probe requires a pid from pidof', () => {

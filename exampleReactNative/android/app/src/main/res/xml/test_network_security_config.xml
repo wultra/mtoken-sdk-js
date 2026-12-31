@@ -17,7 +17,7 @@ limitations under the License.
 <network-security-config>
     <!-- Only the host-side test collector uses HTTP. SDK requests continue to use HTTPS. -->
     <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="false">127.0.0.1</domain>
-        <domain includeSubdomains="false">localhost</domain>
+        <!-- The address of the host in an Android emulator. -->
+        <domain includeSubdomains="false">10.0.2.2</domain>
     </domain-config>
 </network-security-config>

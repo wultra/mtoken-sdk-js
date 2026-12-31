@@ -5872,6 +5872,8 @@ __metadata:
     "@types/react-test-renderer": "npm:^19.1.0"
     eslint: "npm:^8.19.0"
     jest: "npm:^29.6.3"
+    mobile-test-reporter: "workspace:*"
+    mobile-testbed: "workspace:*"
     prettier: "npm:2.8.8"
     react: "npm:19.2.3"
     react-native: "npm:0.87.1"

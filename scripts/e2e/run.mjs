@@ -14,159 +14,133 @@
 // limitations under the License.
 //
 
+// Builds a standalone test app, runs it on a simulator or an emulator, and collects its results.
+// Usage: yarn e2e <rn|cordova> <ios|android>. See E2E-Tests.md.
+
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { parseArgs } from 'node:util'
-import { randomUUID } from 'node:crypto'
-import { execFile, spawn } from 'node:child_process'
-import { createCollector } from './collector.mjs'
-import { androidRunning, iosRunning, monitorProcess } from './process-monitor.mjs'
+import { execFile, execFileSync, spawnSync } from 'node:child_process'
+import { promisify } from 'node:util'
+import { androidRunning, iosRunning, waitForExit } from './process-monitor.mjs'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-let args
-try {
-  args = parseArgs({ args: process.argv.slice(2), allowPositionals: true, options: { 'allow-skip': { type: 'string', multiple: true } } })
-} catch { args = undefined }
-const [runtime, platform] = args?.positionals ?? []
-if (!args || args.positionals.length !== 2 || !['rn', 'cordova'].includes(runtime) || !['ios', 'android'].includes(platform)) {
-  console.error('Usage: yarn e2e <rn|cordova> <ios|android> [--allow-skip <Suite|Suite.testName>]...')
+function fail(message) {
+  console.error(message)
   process.exit(1)
 }
-const allowedSkips = [...(args.values['allow-skip'] ?? []), ...(process.env.E2E_ALLOW_SKIP ?? '').split(',')]
-  .map(value => value.trim()).filter(Boolean)
-const utils = path.join(root, 'exampleReactNative/src/tests/utils')
-const credentialsFile = path.join(utils, 'credentials-private.json')
-const configFile = path.join(utils, 'test-config-private.json')
-const out = path.join(root, 'artifacts/e2e', `${runtime}-${platform}`)
-let child
-let collector
-let serial
-let stopMonitor = () => {}
-let temporaryCredentials = false
-const previousConfig = fs.existsSync(configFile) ? fs.readFileSync(configFile) : undefined
 
-// Resolves with stdout, or an empty string when the command fails.
-const output = (command, commandArgs) => new Promise(resolve =>
-  execFile(command, commandArgs, { timeout: 15000 }, (error, stdout) => resolve(error ? '' : stdout)))
-
-async function run(command, args, cwd = root, capture = false) {
-  const proc = child = spawn(command, args, { cwd, env: process.env, stdio: capture ? ['ignore', 'pipe', 'inherit'] : 'inherit', timeout: 30 * 60 * 1000 })
-  let output = ''
-  proc.stdout?.on('data', chunk => { output += chunk })
-  await new Promise((resolve, reject) => {
-    proc.once('error', reject)
-    proc.once('close', (code, signal) => code === 0 ? resolve() : reject(new Error(`${command} failed (${signal ?? code})`)))
-  })
-  child = undefined
-  return output
+const [runtime, platform] = process.argv.slice(2)
+if (!['rn', 'cordova'].includes(runtime) || !['ios', 'android'].includes(platform)) {
+  fail('Usage: yarn e2e <rn|cordova> <ios|android>')
 }
 
-for (const signal of ['SIGINT', 'SIGTERM']) {
-  process.once(signal, () => {
-    child?.kill('SIGTERM')
-    collector?.stop('Native test run interrupted')
-    process.exitCode = 1
-  })
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
+const app = path.join(root, runtime === 'rn' ? 'exampleReactNative' : 'exampleCordova')
+const outDir = path.join(root, 'artifacts/e2e', `${runtime}-${platform}`)
+
+function run(command, args, cwd = root) {
+  const { status } = spawnSync(command, args, { cwd, stdio: 'inherit' })
+  if (status !== 0) fail(`Failed: ${command} ${args.join(' ')}`)
 }
+const output = (command, args) => execFileSync(command, args, { encoding: 'utf8' })
+// Does not block, so the collector can serve the app in the meantime.
+const outputAsync = async (command, args) => (await promisify(execFile)(command, args, { timeout: 60000 })).stdout
 
-try {
-  if (process.env.MTOKEN_TEST_CREDENTIALS) {
-    if (fs.existsSync(credentialsFile)) throw new Error('Refusing to overwrite existing private credentials; unset MTOKEN_TEST_CREDENTIALS to use the local file')
-    let credentials
-    try { credentials = JSON.parse(process.env.MTOKEN_TEST_CREDENTIALS) } catch { throw new Error('MTOKEN_TEST_CREDENTIALS must be valid JSON') }
-    fs.writeFileSync(credentialsFile, JSON.stringify(credentials), { mode: 0o600 })
-    temporaryCredentials = true
-  }
-  if (!fs.existsSync(credentialsFile)) throw new Error('Set MTOKEN_TEST_CREDENTIALS or create the ignored credentials-private.json; see E2E-Tests.md')
-  let credentials
-  try { credentials = JSON.parse(fs.readFileSync(credentialsFile, 'utf8')) } catch { throw new Error('Private test credentials must be valid JSON') }
-  for (const key of ['cloudServerUrl', 'cloudServerLogin', 'cloudServerPassword', 'cloudApplicationId', 'enrollmentUrl', 'sdkConfig']) {
-    if (typeof credentials[key] !== 'string' || !credentials[key].trim()) throw new Error(`Missing PAC test configuration: ${key}`)
-  }
-  fs.rmSync(out, { recursive: true, force: true })
-  if (runtime === 'rn') {
-    // Run against the verified npm tarball instead of the workspace source used for development.
-    await run('yarn', ['packReactNative'])
-    const { name, version } = JSON.parse(fs.readFileSync(path.join(root, 'packages/lib-rn/package.json'), 'utf8'))
-    const tarball = path.join(root, 'packages/lib-rn/build', `${name}-${version}.tgz`)
-    const sdkDir = path.join(root, '.build/e2e/rn-sdk')
-    fs.rmSync(sdkDir, { recursive: true, force: true })
-    fs.mkdirSync(sdkDir, { recursive: true })
-    await run('tar', ['-xzf', tarball, '-C', sdkDir])
-    process.env.MTOKEN_E2E_SDK_PACKAGE = path.join(sdkDir, 'package')
-  }
-  const runId = randomUUID()
-  collector = await createCollector({ runId, out, platform, runtime, allowedSkips })
-  fs.writeFileSync(configFile, JSON.stringify({ runId, collectorUrl: `http://127.0.0.1:${collector.port}` }))
-
-  const app = path.join(root, runtime === 'rn' ? 'exampleReactNative' : 'exampleCordova')
-  let probe
-  if (platform === 'android') {
-    const devices = (await run('adb', ['devices'], root, true)).split('\n').filter(line => /\tdevice$/.test(line)).map(line => line.split('\t')[0])
-    serial = process.env.ANDROID_SERIAL ?? (devices.length === 1 ? devices[0] : undefined)
-    if (!serial || !devices.includes(serial)) throw new Error('Connect one Android emulator/device or select it with ANDROID_SERIAL')
-    await run('adb', ['-s', serial, 'reverse', `tcp:${collector.port}`, `tcp:${collector.port}`])
-  }
+function buildApp() {
+  run('yarn', ['workspace', 'mobile-test-reporter', 'build'])
+  run('yarn', ['workspace', 'mobile-test-runner', 'build'])
   if (runtime === 'cordova') {
-    await run('yarn', ['build:cdv'])
-    await run('node', ['scripts/add-platforms.mjs', platform], app)
-    await run('node', ['scripts/install-plugins.mjs'], app)
-    await run('yarn', ['build', platform], app)
+    run('yarn', ['build:cdv'])
+    run('node', ['scripts/add-platforms.mjs', platform], app)
+    run('node', ['scripts/install-plugins.mjs'], app)
+    run('yarn', ['build', platform], app)
+    return
   }
-
-  if (platform === 'android') {
-    if (runtime === 'rn') await run('./gradlew', [':app:assembleRelease', '--console=plain'], path.join(app, 'android'))
-    else await run('yarn', ['exec', 'cordova', 'build', 'android', '--debug'], app)
-    const apk = runtime === 'rn' ? 'android/app/build/outputs/apk/release/app-release.apk' : 'platforms/android/app/build/outputs/apk/debug/app-debug.apk'
-    const appId = runtime === 'rn' ? 'com.examplereactnative' : 'com.wultra.mtokentest'
-    await run('adb', ['-s', serial, 'install', '-r', path.join(app, apk)])
-    await run('adb', ['-s', serial, 'shell', 'am', 'force-stop', appId])
-    await run('adb', ['-s', serial, 'shell', 'monkey', '-p', appId, '-c', 'android.intent.category.LAUNCHER', '1'])
-    probe = async () => androidRunning(await output('adb', ['-s', serial, 'shell', 'pidof', appId]))
-  } else {
-    const available = JSON.parse(await run('xcrun', ['simctl', 'list', 'devices', 'available', '--json'], root, true))
-    const devices = Object.values(available.devices).flat()
-    const device = process.env.E2E_IOS_UDID ? devices.find(item => item.udid === process.env.E2E_IOS_UDID) :
-      devices.find(item => item.state === 'Booted' && item.name.includes('iPhone')) ?? devices.find(item => item.name.includes('iPhone'))
-    if (!device) throw new Error('No iOS simulator available; install a runtime or set E2E_IOS_UDID')
-    if (device.state !== 'Booted') await run('xcrun', ['simctl', 'boot', device.udid])
-    await run('xcrun', ['simctl', 'bootstatus', device.udid, '-b'])
-    const derived = path.join(root, '.build/e2e', `${runtime}-ios`)
-    const name = runtime === 'rn' ? 'exampleReactNative' : 'MtokenTest'
-    if (runtime === 'rn') await run('bundle', ['exec', 'pod', 'install'], path.join(app, 'ios'))
-    const workspace = runtime === 'rn' ? `ios/${name}.xcworkspace` : `platforms/ios/${name}.xcworkspace`
-    await run('xcodebuild', ['-workspace', workspace, '-scheme', name, '-configuration', 'Release', '-sdk', 'iphonesimulator',
-      '-destination', `id=${device.udid}`, '-derivedDataPath', derived, 'CODE_SIGNING_ALLOWED=NO', 'build'], app)
-    const bundle = path.join(derived, 'Build/Products/Release-iphonesimulator', `${name}.app`)
-    const appId = (await run('/usr/libexec/PlistBuddy', ['-c', 'Print CFBundleIdentifier', path.join(bundle, 'Info.plist')], root, true)).trim()
-    await run('xcrun', ['simctl', 'install', device.udid, bundle])
-    await run('xcrun', ['simctl', 'launch', '--terminate-running-process', device.udid, appId])
-    probe = async () => iosRunning(await output('xcrun', ['simctl', 'spawn', device.udid, 'launchctl', 'list']), appId)
-  }
-  // Detect a crashed or killed app within seconds instead of waiting for the collector deadline.
-  stopMonitor = monitorProcess({ probe, onExit: () => collector.fail('Native app process exited before the run completed') })
-  let startupTimer
-  try {
-    await Promise.race([collector.started, collector.done, new Promise((_, reject) => {
-      startupTimer = setTimeout(() => reject(new Error('No native test run started within two minutes of launch')), 120000)
-    })])
-  } finally { clearTimeout(startupTimer) }
-  const summary = await collector.done
-  console.log(JSON.stringify(summary, null, 2))
-  for (const test of collector.problems()) console.error(`${test.status.toUpperCase()} ${test.suite}.${test.name}: ${test.message ?? ''}`)
-  if (!summary.success) process.exitCode = 1
-} catch (error) {
-  console.error(error.message)
-  process.exitCode = 1
-} finally {
-  stopMonitor()
-  child?.kill('SIGTERM')
-  if (collector) {
-    if (serial) await run('adb', ['-s', serial, 'reverse', '--remove', `tcp:${collector.port}`]).catch(() => {})
-    await collector.stop()
-  }
-  if (previousConfig) fs.writeFileSync(configFile, previousConfig)
-  else fs.rmSync(configFile, { force: true })
-  if (temporaryCredentials) fs.rmSync(credentialsFile, { force: true })
+  // Test the npm package that we publish, not the workspace source that Metro loads during development.
+  run('yarn', ['packReactNative'])
+  const { name, version } = JSON.parse(fs.readFileSync(path.join(root, 'packages/lib-rn/package.json'), 'utf8'))
+  const sdkDir = path.join(root, '.build/e2e/rn-sdk')
+  fs.rmSync(sdkDir, { recursive: true, force: true })
+  fs.mkdirSync(sdkDir, { recursive: true })
+  run('tar', ['-xzf', path.join(root, 'packages/lib-rn/build', `${name}-${version}.tgz`), '-C', sdkDir])
+  process.env.MTOKEN_E2E_SDK_PACKAGE = path.join(sdkDir, 'package')
 }
+
+/** Installs the app on the running emulator. Returns functions that launch it and check that it still runs. */
+function prepareAndroid() {
+  const emulators = output('adb', ['devices']).match(/^emulator-\d+(?=\tdevice$)/gm) ?? []
+  const serial = process.env.ANDROID_SERIAL ?? emulators[0]
+  if (!emulators.includes(serial)) fail('Start an Android emulator first.')
+
+  let apk = 'android/app/build/outputs/apk/release/app-release.apk'
+  let appId = 'com.examplereactnative'
+  if (runtime === 'rn') {
+    // Gradle doesn't see changes of the packed SDK, so it would reuse an old bundle without --rerun.
+    run('./gradlew', [':app:createBundleReleaseJsAndAssets', '--rerun', ':app:assembleRelease', '--console=plain'], path.join(app, 'android'))
+  } else {
+    run('yarn', ['exec', 'cordova', 'build', 'android', '--debug'], app)
+    apk = 'platforms/android/app/build/outputs/apk/debug/app-debug.apk'
+    appId = 'com.wultra.mtokentest'
+  }
+  const adb = ['-s', serial]
+  run('adb', [...adb, 'install', '-r', path.join(app, apk)])
+  return {
+    launch: () => outputAsync('adb', [...adb, 'shell', 'am', 'start', '-S', '-W', '-n', `${appId}/.MainActivity`]),
+    isRunning: async () => androidRunning(await outputAsync('adb', [...adb, 'shell', 'pidof', appId])),
+  }
+}
+
+/** Installs the app on a simulator. Returns functions that launch it and check that it still runs. */
+function prepareIos() {
+  const devices = Object.values(JSON.parse(output('xcrun', ['simctl', 'list', 'devices', 'available', '--json'])).devices).flat()
+  const iPhones = devices.filter(device => device.name.includes('iPhone'))
+  const wanted = process.env.E2E_IOS_UDID
+  const udid = (wanted ? devices.find(device => device.udid === wanted)
+    : iPhones.find(device => device.state === 'Booted') ?? iPhones[0])?.udid
+  if (!udid) fail(`iOS simulator not found${wanted ? `: ${wanted}` : ''}.`)
+
+  // Build before booting the simulator, so they do not compete for the CI runner.
+  const workspace = runtime === 'rn' ? 'ios/exampleReactNative.xcworkspace' : 'platforms/ios/App.xcworkspace'
+  const scheme = runtime === 'rn' ? 'exampleReactNative' : 'App'
+  const product = runtime === 'rn' ? 'exampleReactNative' : 'MtokenTest'
+  const derivedData = path.join(root, '.build/e2e', `${runtime}-ios`)
+  if (runtime === 'rn') run('bundle', ['exec', 'pod', 'install'], path.join(app, 'ios'))
+  run('xcodebuild', ['-quiet', '-workspace', workspace, '-scheme', scheme, '-configuration', 'Release',
+    '-destination', `platform=iOS Simulator,id=${udid}`, '-derivedDataPath', derivedData, 'CODE_SIGNING_ALLOWED=NO', 'build'], app)
+  const bundle = path.join(derivedData, 'Build/Products/Release-iphonesimulator', `${product}.app`)
+  const appId = output('/usr/libexec/PlistBuddy', ['-c', 'Print CFBundleIdentifier', path.join(bundle, 'Info.plist')]).trim()
+
+  if (process.env.CI) run('bash', ['scripts/e2e/disable-simulator-services.sh', udid])
+  run('xcrun', ['simctl', 'bootstatus', udid, '-b'])
+  run('xcrun', ['simctl', 'install', udid, bundle])
+  return {
+    launch: () => outputAsync('xcrun', ['simctl', 'launch', '--terminate-running-process', udid, appId]),
+    isRunning: async () => iosRunning(await outputAsync('xcrun', ['simctl', 'spawn', udid, 'launchctl', 'list']), appId),
+  }
+}
+
+/** Prints what did not pass, so that the CI log is enough to see the reason. */
+function printProblems() {
+  const events = fs.readFileSync(path.join(outDir, 'events.jsonl'), 'utf8').split('\n').filter(Boolean)
+  for (const { event } of events.map(line => JSON.parse(line))) {
+    const reason = event.failure?.message ?? event.message
+    if (reason && /_(FAIL|SKIP|SKIPPED)$/.test(event.type)) {
+      console.error(`${event.type} ${event.suite}${event.test ? `.${event.test}` : ''}: ${reason}`)
+    }
+  }
+}
+
+if (!fs.existsSync(path.join(root, 'exampleReactNative/src/tests/utils/credentials-private.json'))) {
+  fail('Create credentials-private.json first, see E2E-Tests.md.')
+}
+fs.rmSync(outDir, { recursive: true, force: true })
+buildApp()
+const { launch, isRunning } = platform === 'android' ? prepareAndroid() : prepareIos()
+
+const { runCollector } = await import('../../packages/mobile-test-runner/dist/index.js')
+const collected = runCollector({ host: '127.0.0.1', port: 8137, outDir, expectedRuns: 1, timeoutMs: 10 * 60 * 1000 })
+await launch()
+const result = await Promise.race([collected, waitForExit(isRunning)])
+if (!result) fail('The test app stopped before it finished the tests.')
+printProblems()
+process.exit(result.success ? 0 : 1)

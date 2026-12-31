@@ -59,8 +59,6 @@ try {
   fs.rmSync(temporary, { recursive: true, force: true })
   const testDestination = path.join(temporary, 'src/tests')
   copyTests(rnTests, testDestination)
-  const testConfig = path.join(rnTests, 'utils/test-config-private.json')
-  if (fs.existsSync(testConfig)) fs.copyFileSync(testConfig, path.join(testDestination, 'utils/test-config.json'))
   const credentialsDir = path.join(rnTests, 'utils')
   const privateCredentials = path.join(credentialsDir, 'credentials-private.json')
   const credentialJson = fs.readFileSync(
@@ -79,6 +77,11 @@ try {
     entryPoints: [path.join(temporary, 'src/App.tsx')],
     outfile: path.join(app, 'www/js/index.js'),
     bundle: true,
+    // The workspace packages are bundled from their TypeScript sources.
+    alias: {
+      'mobile-testbed': path.join(root, 'packages/mobile-testbed/src/index.ts'),
+      'mobile-test-reporter': path.join(root, 'packages/mobile-test-reporter/src/index.ts'),
+    },
     target: 'ios13',
   })
   if (platform === 'ios') {

@@ -14,35 +14,20 @@
 // limitations under the License.
 //
 
-/**
- * Polls `probe` until stopped. Calls `onExit` once after `misses` consecutive
- * probes report the app as not running (probe errors count as misses).
- */
-export function monitorProcess({ probe, onExit, interval = 5000, misses = 3 }) {
-  let stopped = false
-  let count = 0
-  let timer
-  const tick = async () => {
-    let alive = false
-    try { alive = await probe() } catch { alive = false }
-    if (stopped) return
-    count = alive ? 0 : count + 1
-    if (count >= misses) {
-      stopped = true
-      onExit()
-      return
-    }
-    timer = setTimeout(tick, interval)
-  }
-  timer = setTimeout(tick, interval)
-  return () => {
-    stopped = true
-    clearTimeout(timer)
+import { setTimeout as sleep } from 'node:timers/promises'
+
+/** Resolves after the app was not running in `misses` consecutive checks. A failed check counts as not running. */
+export async function waitForExit(isRunning, { interval = 5000, misses = 3 } = {}) {
+  for (let count = 0; count < misses;) {
+    await sleep(interval)
+    try { count = await isRunning() ? 0 : count + 1 } catch { count++ }
   }
 }
 
+/** Checks the output of `pidof`. */
 export const androidRunning = stdout => /^\d+/.test(stdout.trim())
 
+/** Checks the output of `launchctl list` in a simulator. */
 export const iosRunning = (stdout, appId) => stdout.split('\n').some(line => {
   const [pid, , label] = line.split('\t')
   return /^\d+$/.test(pid) && label?.startsWith(`UIKitApplication:${appId}[`)

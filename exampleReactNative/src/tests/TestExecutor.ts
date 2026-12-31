@@ -1,5 +1,5 @@
 //
-// Copyright 2024 Wultra s.r.o.
+// Copyright 2026 Wultra s.r.o.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -10,75 +10,73 @@
 // Unless required by applicable law or agreed to in writing, software
 // distributed under the License is distributed on an "AS IS" BASIS,
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-// See the License for the specific language governing permissions
-// and limitations under the License.
+// See the License for the specific language governing permissions and
+// limitations under the License.
 //
 
-import { TestResult, TestSuite } from './TestSuite'
-import { TestReporter } from './TestReporter'
+import { TestLog, TestMonitorGroup, TestRunner } from 'mobile-testbed'
+import { HttpTestReporter, type PlatformOS, type Runtime } from 'mobile-test-reporter'
 import { TestSuite_Deserialization } from './TestSuite_Deserialization'
 import { TestSuite_Integration } from './TestSuite_Integration'
 import { TestSuite_IntegrationInbox } from './TestSuite_IntegrationInbox'
-import { TestSuite_PACUtils } from './TestSuite_PACUtils'
 import { TestSuite_QRParser } from './TestSuite_QRParser'
-import { TestSuite_Logger } from './TestSuite_Logger'
+import { TestSuite_PACUtils } from './TestSuite_PACUtils'
 import { TestSuite_OIDC } from './TestSuite_OIDC'
+import { TestSuite_Logger } from './TestSuite_Logger'
 import { TestSuite_PreApprovalScreens } from './TestSuite_PreApprovalScreens'
+
+/** `yarn e2e` collects the results here. The reporter uses the address of the host on an Android emulator. */
+const COLLECTOR_URL = 'http://127.0.0.1:8137'
 
 export class TestExecutor {
 
-    private suites = new Array<TestSuite>()
-    private running = false
+    private runner?: TestRunner
 
-    constructor() {
-        // Explicit suite names remain stable in minified release applications.
-        this.suites.push(new TestSuite_Deserialization('Deserialization'))
-        this.suites.push(new TestSuite_PreApprovalScreens('PreApprovalScreens'))
-        this.suites.push(new TestSuite_PACUtils('PACUtils'))
-        this.suites.push(new TestSuite_QRParser('QRParser'))
-        this.suites.push(new TestSuite_Logger('Logger'))
-        this.suites.push(new TestSuite_Integration('Integration'))
-        this.suites.push(new TestSuite_IntegrationInbox('IntegrationInbox'))
-        this.suites.push(new TestSuite_OIDC('OIDC'))
-    }
+    constructor(private readonly platformOS: PlatformOS, private readonly runtime: Runtime) {}
 
     async runAllTests(): Promise<{ totalTests: number, succeededTests: number, skippedTests: number }> {
-        if (this.running) throw new Error('Tests are already running')
-        this.running = true
-        const reporter = new TestReporter()
-        const results: TestResult[] = []
-        const report = async (result: TestResult) => {
-            results.push(result)
-            console.log(`${result.status}: ${result.suite}.${result.name}`)
-            await reporter.send('result', { result })
-        }
-        try {
-            await reporter.send('start', { tests: this.suites.flatMap(suite =>
-                suite.testNames.map(name => ({ suite: suite.suiteName, name }))) })
-            let interrupted = false
-            for (const suite of this.suites) {
-                if (interrupted) {
-                    for (const name of suite.testNames) {
-                        await report({ suite: suite.suiteName, name, status: 'failed', duration: 0, message: 'Run interrupted' })
-                    }
-                } else {
-                    try { await suite.runAllTests(report) } catch { interrupted = true }
-                }
-            }
-            await reporter.send('complete', {})
-            return {
-                totalTests: results.length,
-                succeededTests: results.filter(result => result.status === 'passed').length,
-                skippedTests: results.filter(result => result.status === 'skipped').length
-            }
-        } finally {
-            this.running = false
-        }
+        const monitor = new TestMonitorGroup([new TestLog(this.platformOS)])
+        const reporter = await this.connectReporter()
+        if (reporter) monitor.addMonitor(reporter)
+
+        const runner = this.runner = new TestRunner('Mobile Token', monitor, undefined, this.platformOS)
+        const success = await runner.runTests([
+            // Explicit names, because a release build may minify the class names.
+            new TestSuite_Deserialization('Deserialization'),
+            new TestSuite_PreApprovalScreens('PreApprovalScreens'),
+            new TestSuite_PACUtils('PACUtils'),
+            new TestSuite_QRParser('QRParser'),
+            new TestSuite_Logger('Logger'),
+            new TestSuite_Integration('Integration'),
+            new TestSuite_IntegrationInbox('IntegrationInbox'),
+            new TestSuite_OIDC('OIDC'),
+        ])
+        await reporter?.completeRun(success)
+
+        const { total, succeeded, skipped } = runner.allTestsCounter
+        return { totalTests: total, succeededTests: succeeded, skippedTests: skipped }
     }
 
     stopAllTests() {
-        for (const suite of this.suites) {
-            suite.stop()
+        this.runner?.cancelRunningTests()
+    }
+
+    /** Without a collector, for example when the app is started by hand, the results are only logged. */
+    private async connectReporter(): Promise<HttpTestReporter | undefined> {
+        const reporter = new HttpTestReporter({
+            collectorUrl: COLLECTOR_URL,
+            runName: 'Mobile Token',
+            client: { platformOS: this.platformOS, runtime: this.runtime },
+        })
+        try {
+            await Promise.race([
+                reporter.startRun(),
+                new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 5000)),
+            ])
+            return reporter
+        } catch (e) {
+            console.log(`No test collector: ${e}`)
+            return undefined
         }
     }
 }

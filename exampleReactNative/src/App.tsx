@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { StyleSheet, View, Alert, Button, Text } from 'react-native'
+import { StyleSheet, View, Alert, Button, Platform, Text } from 'react-native'
 import { TestExecutor } from './tests/TestExecutor'
 import { WMTLogger, WMTLoggerVerbosity } from 'react-native-mtoken-sdk'
 
@@ -16,7 +16,7 @@ export default function App() {
 
   const [isRunning, setIsRunning] = useState(false)
 
-  const [testExecutor] = useState(new TestExecutor())
+  const [testExecutor] = useState(new TestExecutor(Platform.OS as 'ios' | 'android', 'react-native'))
 
   const prepare = async (): Promise<void> => {
     await runTests()

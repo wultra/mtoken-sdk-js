@@ -10,6 +10,8 @@ const escapeRegex = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const singletons = ['react', 'react-native',
   'react-native-powerauth-mobile-sdk', 'react-native-powerauth-networking'];
 
+const testPackages = ['mobile-testbed', 'mobile-test-reporter'].map(name => path.join(root, 'packages', name));
+
 // `yarn e2e rn` sets this to the extracted npm tarball so tests exercise the published bundle.
 const sdkPackage = process.env.MTOKEN_E2E_SDK_PACKAGE;
 const sdkEntry = sdkPackage
@@ -18,7 +20,7 @@ const sdkEntry = sdkPackage
 
 /** Metro loads editable SDK source from the workspace, or the packed SDK during `yarn e2e rn`. */
 const config = {
-  watchFolders: [sharedSource, rootModules, ...(sdkPackage ? [sdkPackage] : [])],
+  watchFolders: [sharedSource, ...testPackages, rootModules, ...(sdkPackage ? [sdkPackage] : [])],
   resolver: {
     unstable_enableSymlinks: true,
     nodeModulesPaths: [appModules, rootModules],
@@ -27,7 +29,7 @@ const config = {
     blockList: new RegExp(`^${escapeRegex(rootModules)}[\\/](${singletons.join('|')})[\\/].*$`),
     resolveRequest: (context, moduleName, platform) => {
       if (context.originModulePath.includes(`${path.sep}src${path.sep}tests${path.sep}`) &&
-          ['./credentials.json', './utils/test-config.json'].includes(moduleName)) {
+          moduleName === './credentials.json') {
         const fallback = path.resolve(path.dirname(context.originModulePath), moduleName);
         const privateFile = fallback.replace('.json', '-private.json');
         return {filePath: fs.existsSync(privateFile) ? privateFile : fallback, type: 'sourceFile'};

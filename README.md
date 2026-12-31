@@ -58,7 +58,7 @@ yarn verify:packages   # verify existing tarballs again
 
 See the [React Native example](exampleReactNative/README.md) and [Cordova example](exampleCordova/README.md) for device test commands.
 
-Run `yarn e2e rn android`, `yarn e2e rn ios`, `yarn e2e cordova android` or `yarn e2e cordova ios` to build and execute all suites on a device/emulator with JUnit results and a failing exit status on errors. See [Native integration tests](E2E-Tests.md) for PAC configuration, prerequisites and PR CI coverage.
+To run all device tests with one command, see [E2E tests](E2E-Tests.md).
 
 ## License
 

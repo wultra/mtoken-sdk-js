@@ -27,7 +27,7 @@ export class TestSuite_OIDC extends TestSuite {
     private oidc!: WMTOIDC
     private oidcProps?: OIDCProps
 
-    protected async beforeAll(): Promise<void> {
+    async beforeAll(): Promise<void> {
         console.log("")
         console.log("beforeAll(OIDC): loading test credentials...")
         await this.utils.loadCredentials()
@@ -38,7 +38,7 @@ export class TestSuite_OIDC extends TestSuite {
         console.log("beforeAll(OIDC): SDK configured.")
     }
 
-    protected async afterAll(): Promise<void> {
+    async afterAll(): Promise<void> {
         if (this.pa) {
             console.log("")
             console.log("afterAll(OIDC): cleaning up PA instance...")
@@ -112,7 +112,7 @@ export class TestSuite_OIDC extends TestSuite {
             this.assertNotNull(authData.nonce, "nonce should not be null")
             this.assertNotNull(authData.codeVerifier, "codeVerifier should not be null for PKCE provider")
         } catch (e) {
-            this.fail('Authorization data preparation failed')
+            this.fail(`Authorization data preparation failed: ${String(e)}`)
         }
     }
 
@@ -122,7 +122,7 @@ export class TestSuite_OIDC extends TestSuite {
     private async fetchConfigOrFail(oidc: WMTOIDC, providerId: string): Promise<WMTOIDCConfig> {
         const resp: any = await oidc.getConfig(providerId)
         const cfg = resp?.responseObject ?? resp
-        if (!cfg) this.fail('getConfig() returned no config')
+        if (!cfg) this.fail(`getConfig() returned no config (providerId="${providerId}"). Raw: ${JSON.stringify(resp)}`)
         return cfg
     }
 

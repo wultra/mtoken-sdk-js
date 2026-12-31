@@ -7,6 +7,7 @@
     </author>
     <content src="index.html" />
     <access origin="http://127.0.0.1:*" />
+    <access origin="http://10.0.2.2:*" />
     <access origin="https://*/*" />
     <platform name="ios">
         <edit-config file="*-Info.plist" mode="merge" target="NSAppTransportSecurity">

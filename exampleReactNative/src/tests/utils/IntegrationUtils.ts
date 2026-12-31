@@ -86,25 +86,19 @@ export class IntegrationUtils {
 
         // CREATE ACTIVATION LOCALLY
 
-        try {
-            await pa.createActivation(PowerAuthActivation.createWithActivationCode(resp.activationCode, "tests"))
+        await pa.createActivation(PowerAuthActivation.createWithActivationCode(resp.activationCode, "tests"))
 
         // COMMIT ACTIVATION LOCALLY
 
-            await pa.persistActivation(PowerAuthAuthentication.persistWithPassword(pin))
+        let result = await pa.persistActivation(PowerAuthAuthentication.persistWithPassword(pin))
 
         // COMMIT ACTIVATION ON THE SERVER
 
-            await this.makeCall(`{ "externalUserId": "test" }`, `${this.cloudServerUrl}/v2/registrations/${resp.registrationId}/commit`)
+        await this.makeCall(`{ "externalUserId": "test" }`, `${this.cloudServerUrl}/v2/registrations/${resp.registrationId}/commit`)
 
-            return {
-                powerauth: pa,
-                mtoken: pa.createWultraMobileToken()
-            }
-        } catch (error) {
-            // Setup failures still remove server and native state before the next suite starts.
-            await Promise.allSettled([this.removeRegistration(), pa.removeActivationLocal()])
-            throw error
+        return {
+            powerauth: pa,
+            mtoken: pa.createWultraMobileToken()
         }
     }
 
